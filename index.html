@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Conduit — Load inspector</title
+  ><style>
+    :root {
+      --bg: #fffaeb;
+      --ink: #151515;
+      --a: #1851c5;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: auto;
+      padding: 4vw;
+      max-width: 1180px;
+      background: var(--bg);
+      color: var(--ink);
+      font:
+        16px/1.5 Arial,
+        sans-serif;
+    }
+    header,
+    nav,
+    .row,
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header,
+    footer {
+      padding: 14px 0;
+      border-block: 1px solid;
+    }
+    header strong {
+      font-size: 24px;
+      letter-spacing: -1px;
+    }
+    a {
+      color: inherit;
+    }
+    h1 {
+      font-size: clamp(36px, 6vw, 78px);
+      letter-spacing: -0.055em;
+      line-height: 1.04;
+      margin: 32px 0 12px;
+    }
+    nav {
+      margin-bottom: 24px;
+    }
+    small,
+    th,
+    label {
+      font: bold 12px/1.6 monospace;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    button,
+    select {
+      padding: 11px 15px;
+      border-radius: 22px;
+      border: 1px solid;
+      background: var(--bg);
+      color: inherit;
+      font: bold 14px Arial;
+      cursor: pointer;
+    }
+    button:hover {
+      background: var(--ink);
+      color: var(--bg);
+    }
+    b {
+      font-size: clamp(22px, 3.3vw, 44px);
+      letter-spacing: -0.05em;
+      display: block;
+    }
+    i {
+      display: block;
+      background: var(--a);
+      height: 11px;
+    }
+    section {
+      margin: 22px 0;
+    }
+    .tile {
+      border: 1px solid;
+      padding: 16px;
+      flex: 1;
+      min-width: 152px;
+    }
+    table {
+      width: 100%;
+      white-space: nowrap;
+      border-collapse: collapse;
+      text-align: right;
+    }
+    td,
+    th {
+      border-bottom: 1px solid #8885;
+      padding: 10px;
+    }
+    td:first-child,
+    th:first-child {
+      text-align: left;
+    }
+    details {
+      margin: 24px 0;
+      overflow: auto;
+    }
+    summary {
+      cursor: pointer;
+      padding: 12px 0;
+    }
+    svg {
+      width: 100%;
+      display: block;
+      margin: 20px 0;
+    }
+    footer {
+      font-size: 13px;
+      opacity: 0.85;
+      margin-top: 36px;
+    }
+    input {
+      accent-color: var(--a);
+      width: min(380px, 90%);
+    }
+    .grid {
+      display: grid;
+      gap: 10px;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+    }
+    p {
+      margin: 8px 0 22px;
+    }
+    .line {
+      border-top: 1px solid #8885;
+      padding: 12px 0;
+    }
+    body {
+    }
+    article {
+      border: 3px solid;
+      padding: 24px;
+      box-shadow: 8px 8px;
+      background: #fff;
+    }
+    h1 {
+      font-weight: 1000;
+    }
+    select,
+    button {
+      border-radius: 0 !important;
+    }
+  </style>
+  <header>
+    <strong>Conduit</strong
+    ><a href="https://github.com/tvarun674-arch/conduit-incremental-etl"
+      >Source code ↗</a
+    >
+  </header>
+  <h1>Load inspector</h1>
+  <p>Synthetic transactions · SQLite destination · 50,000 rows per batch</p>
+  <nav>
+    <label
+      >source
+      <select id="choice"></select></label
+    ><label
+      >Checkpoint %
+      <input type="range" min="0" max="100" value="60" id="metric" /><output
+        id="val"
+      ></output></label
+    ><button id="download">Export CSV ↓</button>
+  </nav>
+  <article id="view" aria-live="polite">Loading report…</article>
+  <details id="detail">
+    <summary>Inspect records</summary>
+    <div id="records"></div>
+  </details>
+  <footer>
+    Varun Tiwari &nbsp; / &nbsp; Data engineering
+    <a href="/api/report">Report API ↗</a>
+  </footer>
+  <script>
+    const field = "source",
+      initial = "CSV";
+
+    const fmt = (x) => x.toLocaleString("en-US", { maximumFractionDigits: 2 });
+    const row = (...cells) =>
+      '<div class="row">' +
+      cells.map((x) => "<span>" + x + "</span>").join("") +
+      "</div>";
+    const stat = (k, v) =>
+      "<div><small>" + k + "</small><b>" + v + "</b></div>";
+    const stats = (obj) =>
+      row(...Object.entries(obj).map(([k, v]) => stat(k, v)));
+    const bar = (f) =>
+      '<div style="background:#9993"><i style="width:' +
+      Math.min(100, f * 100) +
+      '%"></i></div>';
+    const table = (r) =>
+      '<div style="overflow:auto"><table><tr>' +
+      Object.keys(r[0])
+        .map((x) => "<th>" + x + "</th>")
+        .join("") +
+      "</tr>" +
+      r
+        .map(
+          (x) =>
+            "<tr>" +
+            Object.values(x)
+              .map((v) => "<td>" + fmt(v) + "</td>")
+              .join("") +
+            "</tr>",
+        )
+        .join("") +
+      "</table></div>";
+    let all = [];
+    function draw() {
+      let r = all.filter((x) => x[field] == choice.value);
+      let sum = (k) => r.reduce((s, x) => s + x[k], 0);
+      if (document.querySelector("output")) val.value = metric.value;
+      let x = r[0],
+        n = Math.ceil(x.rows / 50000),
+        done = Math.round((n * metric.value) / 100);
+      view.innerHTML =
+        row(
+          ...all.map(
+            (a) =>
+              '<div class="tile" style="background:' +
+              (x.source == a.source ? "#ffe069" : "white") +
+              '">' +
+              a.source +
+              "<b>" +
+              fmt(a.rows) +
+              "</b>rows</div>",
+          ),
+        ) +
+        "<h2>Resume simulation / " +
+        x.source +
+        "</h2>" +
+        row("Checkpoint " + fmt(done * 50000), n - done + " batches left") +
+        '<section style="display:grid;grid-template-columns:repeat(10,1fr);gap:4px">' +
+        Array.from(
+          { length: n },
+          (_, i) =>
+            '<i style="height:24px;background:' +
+            (i < done ? "var(--a)" : "#ddd") +
+            '"></i>',
+        ).join("") +
+        "</section>" +
+        row(
+          "Saved cursor " + fmt(x.cursor),
+          "Checksum " + fmt(x.cents) + " cents",
+        );
+      records.innerHTML = table(r);
+      download.onclick = () => {
+        let link = document.createElement("a");
+        link.download = "report.csv";
+        link.href = URL.createObjectURL(
+          new Blob(
+            [
+              [Object.keys(r[0]), ...r.map(Object.values)].join(
+                String.fromCharCode(10),
+              ),
+            ],
+            { type: "text/csv" },
+          ),
+        );
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 500);
+      };
+    }
+    fetch("/api/report")
+      .then((x) => x.json())
+      .catch(() => fetch("report.json").then((x) => x.json()))
+      .then((data) => {
+        all = data;
+        for (let v of new Set(all.map((x) => x[field])))
+          choice.add(new Option(v, v));
+        choice.value = initial;
+        choice.onchange = metric.oninput = draw;
+        draw();
+      })
+      .catch(() => (view.textContent = "Report unavailable. Reload to retry."));
+  </script>
+</html>

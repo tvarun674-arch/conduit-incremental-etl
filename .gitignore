@@ -1,0 +1,7 @@
+*.zip
+*.sqlite*
+*.tmp
+__pycache__/
+.env*
+public/
+.venv/

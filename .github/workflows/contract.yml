@@ -1,0 +1,12 @@
+name: Report contract
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m unittest -v
+      - run: node --check api/report.js
+      - run: python -m py_compile pipeline.py databricks.py

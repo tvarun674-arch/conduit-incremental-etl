@@ -1,0 +1,1 @@
+[{"source":"CSV","rows":2000000,"cursor":2000000,"cents":995998908},{"source":"JSONL","rows":1500000,"cursor":1500000,"cents":747001137},{"source":"SQL","rows":1500000,"cursor":1500000,"cents":747001137}]
